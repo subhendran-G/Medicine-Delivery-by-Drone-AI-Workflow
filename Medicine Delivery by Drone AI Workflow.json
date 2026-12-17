@@ -1,0 +1,260 @@
+{
+  "name": "Medicine Delivery by Drone AI Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "medicine-delivery",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "58d2fa63-ad8f-43f7-ad77-cf2dd7e83322",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -32,
+        192
+      ],
+      "webhookId": "163c5396-80c3-4fcc-88f6-8a421810fab7"
+    },
+    {
+      "parameters": {
+        "jsCode": "const request = $input.first().json.body || $input.first().json;\nreturn [{json: {...request, locationAllowed: request.locationAllowed === true}}];"
+      },
+      "id": "92107ce7-93f2-4855-a0f2-fadbbf48ce59",
+      "name": "Guardrail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        192,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.locationAllowed }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              },
+              "id": "cdfddde4-b871-4ca3-b76c-07824c2684f9"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "392bb0e7-559c-46a3-9666-5bd482cb3c3a",
+      "name": "Location Allowed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        416,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{json: {status: 'REJECTED', reason: 'Delivery location is not permitted.'}}];"
+      },
+      "id": "4f4a27ee-af2c-4c00-be1a-2932005cc160",
+      "name": "Reject Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nreturn [{json: {...data, deliveryPlan: {selectedDrone: 'Available drone - simulated', weatherCheck: data.weatherStatus || 'Not provided', distance: data.distance || 'Not provided', planStatus: 'READY_FOR_REVIEW'}, attempts: 1}}];"
+      },
+      "id": "552a2afc-ceec-405b-a532-18611b1ae645",
+      "name": "ReAct Agent - Planner",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst safe = data.locationAllowed === true && data.droneAvailable === true && data.weatherStatus === 'safe';\nreturn [{json: {...data, criticResult: safe ? 'SAFE' : 'UNSAFE', criticReason: safe ? 'All required checks passed.' : 'Location, drone availability, or weather check failed.'}}];"
+      },
+      "id": "c9fca39d-19e4-463a-893e-7f55d8f8ded4",
+      "name": "Critic - Reflection",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        864,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.criticResult }}",
+              "rightValue": "SAFE",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e45b5634-6dea-42d6-a80b-51858be40adf",
+      "name": "Plan Safe?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1088,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{json: {...$input.first().json, status: 'PENDING_HUMAN_APPROVAL', message: 'Manager approval is required before any real-world action.'}}];"
+      },
+      "id": "f5ab50a7-7187-467b-94ed-a2656747fc08",
+      "name": "Human Approval Required",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1312,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{json: {...$input.first().json, status: 'REJECTED', message: 'Plan failed safety review. No delivery action is authorized.'}}];"
+      },
+      "id": "56cb2f51-e4dc-4eb3-80a4-ca352dbb08cb",
+      "name": "Reject Unsafe Plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1312,
+        192
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Guardrail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardrail": {
+      "main": [
+        [
+          {
+            "node": "Location Allowed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Location Allowed?": {
+      "main": [
+        [
+          {
+            "node": "ReAct Agent - Planner",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ReAct Agent - Planner": {
+      "main": [
+        [
+          {
+            "node": "Critic - Reflection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Critic - Reflection": {
+      "main": [
+        [
+          {
+            "node": "Plan Safe?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Safe?": {
+      "main": [
+        [
+          {
+            "node": "Human Approval Required",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject Unsafe Plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "70bed271-28f0-4d78-8290-fb25f6f59966",
+  "meta": {
+    "instanceId": "9ec63afaed09c3e0dc49c03e0427af3e064f42050f8562db9875c6ef7d2e6a12"
+  },
+  "nodeGroups": [],
+  "id": "3PfP4jV6M5oZmXxM",
+  "tags": []
+}
